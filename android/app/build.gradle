@@ -1,0 +1,61 @@
+// Super Love Run (Chan's game) as an Android app.
+// The game is the same web game as in ../docs: it is copied into the app at build time and runs
+// full screen in a WebView, offline. Nothing in ../docs is changed.
+plugins {
+    id 'com.android.application'
+}
+
+def gameDir = rootProject.file('../docs')
+def gameAssets = file('src/main/assets/game')
+def gameVersion = ((gameDir.toPath().resolve('index.html').toFile().text =~ /const GAME_VERSION = (\d+);/)[0][1]) as int
+def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int      // goes up with every GitHub build
+
+android {
+    namespace 'app.loverun.chan'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.loverun.chan'
+        minSdk 24
+        targetSdk 36
+        versionCode buildNumber
+        versionName "1.0.${buildNumber} (game v${gameVersion})"
+    }
+
+    // A fixed signing key, so every new version installs over the old one and keeps her progress.
+    signingConfigs {
+        release {
+            storeFile rootProject.file('love-run.jks')
+            storePassword 'love-run-apk'
+            keyAlias 'loverun'
+            keyPassword 'love-run-apk'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Copy the game into the app. The app serves it itself, so the website's offline helper (sw.js) is switched off here.
+tasks.register('copyGame', Copy) {
+    from(gameDir) {
+        exclude 'hard/**', '**/README.md', 'sw.js', '.nojekyll'
+    }
+    into gameAssets
+    filesMatching('index.html') {
+        filter { String line -> line.replace("'serviceWorker' in navigator", "(false && 'serviceWorker' in navigator)") }
+    }
+    doFirst { delete gameAssets }
+    doLast {
+        def html = new File(gameAssets, 'index.html').text
+        if (html.count("(false && 'serviceWorker' in navigator)") != 2) throw new GradleException('Could not switch off the offline helper in index.html')
+    }
+}
+tasks.named('preBuild') { dependsOn 'copyGame' }

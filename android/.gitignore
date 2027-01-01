@@ -1,0 +1,6 @@
+.gradle/
+build/
+app/build/
+local.properties
+# the game itself is copied in from ../docs at build time
+app/src/main/assets/
